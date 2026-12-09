@@ -1,27 +1,39 @@
+import asyncio
 from contextlib import asynccontextmanager
 
-import psycopg
+import structlog
 from fastapi import FastAPI
 from pydantic import BaseModel
 
+import alerts
+import chaos
+import health
+import metrics
 from config import settings
+from db import connect, ensure_schema
+from logging_config import configure_logging
+from middleware import ObservabilityMiddleware
 
-
-def connect():
-    return psycopg.connect(settings.database_url)
+configure_logging(settings.log_level)
+logger = structlog.get_logger("app")
 
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    with connect() as conn:
-        conn.execute(
-            "CREATE TABLE IF NOT EXISTS messages ("
-            "id SERIAL PRIMARY KEY, author TEXT, text TEXT)"
-        )
+    await asyncio.to_thread(ensure_schema)
+    logger.info("app.started", app_env=settings.app_env, chaos_enabled=settings.chaos_enabled)
     yield
+    logger.info("app.stopping")
 
 
 app = FastAPI(lifespan=lifespan)
+app.add_middleware(ObservabilityMiddleware)
+
+app.include_router(health.router) 
+app.include_router(metrics.router)
+app.include_router(alerts.router) 
+if settings.chaos_enabled:
+    app.include_router(chaos.router) 
 
 
 class Message(BaseModel):
@@ -32,11 +44,6 @@ class Message(BaseModel):
 @app.get("/")
 def index():
     return {"message": settings.greeting}
-
-
-@app.get("/health")
-def health():
-    return {"status": "ok"}
 
 
 @app.get("/messages")

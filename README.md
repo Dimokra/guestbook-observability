@@ -65,3 +65,33 @@ git switch main
 git merge observability
 git push -u origin main
 ```
+
+Launching
+
+# 1. Поднять всё
+docker compose up --build -d
+docker compose ps                       # 5 сервисов running (+ db healthy)
+
+# 2. Liveness и readiness при живой БД
+curl -i http://localhost:8000/health    # 200 {"status":"ok"}
+curl -i http://localhost:8000/ready     # 200 {"status":"ready",...}
+
+# 3. Падение БД
+docker compose stop db
+curl -i http://localhost:8000/health    # 200 — процесс жив
+curl -i http://localhost:8000/ready     # 503 {"status":"unavailable",...}
+docker compose start db
+
+# 4. Метрики (сначала немного трафика)
+curl -s http://localhost:8000/messages > /dev/null
+curl -s http://localhost:8000/metrics | grep '^http_requests_total'
+
+# 5. Prometheus: http://localhost:9090/targets — job "guestbook" в состоянии UP
+
+# 6. Grafana: http://localhost:3000 (admin / GRAFANA_PASSWORD)
+#    Dashboards → Guestbook → "Guestbook — RED"
+
+# 7. Нагрузка
+docker compose --profile load run --rm k6
+#   или локально (нужен CHAOS_ENABLED=true в окружении uvicorn):
+#   k6 run -e TARGET=http://localhost:8000 k6/load-test.js

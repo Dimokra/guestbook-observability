@@ -7,6 +7,7 @@ class Settings(BaseSettings):
     app_env: str = "dev"
     greeting: str = "Добро пожаловать в гостевую книгу!"
     database_url: str
-
+    log_level: str = "INFO"
+    chaos_enabled: bool = False
 
 settings = Settings()

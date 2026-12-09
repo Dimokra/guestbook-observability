@@ -1,0 +1,38 @@
+groups:
+  - name: guestbook-red
+    rules:
+      - alert: HighErrorRate
+        expr: |
+          (
+            sum(rate(http_requests_total{status_class="5xx"}[1m]))
+            /
+            sum(rate(http_requests_total[1m]))
+          ) > 0.10
+          and
+          sum(rate(http_requests_total[1m])) > 1
+        for: 1m
+        labels:
+          severity: warning
+        annotations:
+          summary: "guestbook: доля 5xx выше 10% за последнюю минуту"
+          description: "Текущая доля 5xx: {{ $value | humanizePercentage }}"
+
+      - alert: HighLatencyP95
+        expr: |
+          histogram_quantile(0.95,
+            sum by (le) (rate(http_request_duration_seconds_bucket[1m]))
+          ) > 0.5
+        for: 2m
+        labels:
+          severity: warning
+        annotations:
+          summary: "guestbook: p95 задержки выше 500 мс"
+          description: "Текущий p95: {{ $value | humanizeDuration }}"
+
+      - alert: ServiceDown
+        expr: up{job="guestbook"} == 0
+        for: 30s
+        labels:
+          severity: critical
+        annotations:
+          summary: "guestbook: Prometheus не может получить /metrics"
